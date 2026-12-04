@@ -1,98 +1,93 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from "expo-router";
+import { useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ApplicationCard  from "../components/ApplicationCard";
+import EmptyState  from "../components/EmptyState";
+import FilterBar  from "../components/FilterBar";
+import SummaryBar  from "../components/SummaryBar";
+import type { Filter } from "../constants/statuses";
+import { COLORS, RADIUS, SPACING } from "../constants/theme";
+import {useApplication}  from "../context/ApplicationsContext";
+import { countByStatus, filterByStatus, sortNewestFirst } from "../utils/applications";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+const Home = () => {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const {applications , isLoading} = useApplication();
+  const [filter , setFilter] = useState<Filter>("All");
+
+  //  Counts always use the FULL list; only the visible rows use the filter.
+  const counts = useMemo(() => countByStatus(applications) , [applications]);
+  const visible = useMemo(
+    () => sortNewestFirst(filterByStatus(applications , filter)),
+    [applications , filter]
+  );
+
+  if(isLoading){
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
+  const emptyState = applications.length === 0 ? (
+    <EmptyState
+        title="No applications yet"
+        message="Tap “Add application” below to record the first job you apply for."
+      />
+  ) : (
+    <EmptyState
+        title={`No ${filter} applications`}
+        message="Choose another filter, or tap “All” to see everything."
+      />
+  );
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <View style = {styles.screen}>
+      <FlatList
+       data = {visible}
+       keyExtractor = {(item) => item.id}
+       contentContainerStyle = {styles.listContent}
+       ItemSeparatorComponent={() =><View style={{ height: SPACING.md }} />}
+       ListHeaderComponent={
+        <View style={styles.header}>
+            <SummaryBar counts={counts} total={applications.length} />
+            <FilterBar selected={filter} onSelect={setFilter} />
+        </View>
+       }
+       ListEmptyComponent={emptyState}
+       renderItem = {({item}) => (
+        <ApplicationCard
+         application = {item}
+         onPress = {() => router.push({ pathname: "../form" , params: {id : item.id}})}
+         />
+       )}
+       />
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, SPACING.lg) }]}>
+        <Pressable
+          onPress={() => router.push("../form")}
+          accessibilityRole="button"
+          accessibilityLabel="Add a new job application"
+          style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.8 }]}
+        >
+          <Text style={styles.addText}>Add application</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
+export default Home;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  screen: { flex: 1, backgroundColor: COLORS.background },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center" },
+  listContent: { padding: SPACING.lg, paddingBottom: SPACING.xl },
+  header: { gap: SPACING.lg, marginBottom: SPACING.lg },
+  footer: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, backgroundColor: COLORS.surface, borderTopWidth: 1, borderTopColor: COLORS.border },
+  addButton: { backgroundColor: COLORS.primary, borderRadius: RADIUS, paddingVertical: 14, alignItems: "center" },
+  addText: { color: COLORS.onPrimary, fontSize: 16, fontWeight: "700" },
 });
